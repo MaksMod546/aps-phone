@@ -11,8 +11,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -24,11 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -36,147 +32,144 @@ import kotlin.math.abs
 
 data class ContactItem(val name: String, val number: String, val color: Color)
 
-val LineageColors = listOf(
+val AvatarColors = listOf(
     Color(0xFF1A73E8), Color(0xFF1E8E3E), Color(0xFFD93025),
-    Color(0xFFF29900), Color(0xFF8E24AA), Color(0xFF00897B), Color(0xFF3949AB)
+    Color(0xFFF29900), Color(0xFF8E24AA), Color(0xFF00897B)
 )
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(background = Color(0xFF121316), surface = Color(0xFF1E2025), primary = Color(0xFF8AB4F8))) {
+            MaterialTheme(colorScheme = darkColorScheme(background = Color(0xFF121316), surface = Color(0xFF1E2025))) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    LineageDialerScreen()
+                    LineageDialer(this)
                 }
             }
         }
     }
 }
 
-fun loadContacts(context: Context): List<ContactItem> {
-    val list = mutableListOf<ContactItem>()
-    val seen = mutableSetOf<String>()
-    context.contentResolver.query(
+fun getContacts(ctx: Context): List<ContactItem> {
+    val res = mutableListOf<ContactItem>()
+    ctx.contentResolver.query(
         ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
         arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER),
         null, null, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC"
-    )?.use {
-        val nameIdx = it.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
-        val numIdx = it.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
-        while (it.moveToNext()) {
-            val name = it.getString(nameIdx) ?: continue
-            val cleanNum = (it.getString(numIdx) ?: continue).replace("\\s+".toRegex(), "")
-            if (seen.add("$name-$cleanNum")) {
-                list.add(ContactItem(name, cleanNum, LineageColors[abs(name.hashCode()) % LineageColors.size]))
-            }
+    )?.use { c ->
+        val nIdx = c.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+        val pIdx = c.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+        while (c.moveToNext()) {
+            val name = c.getString(nIdx) ?: continue
+            val num = (c.getString(pIdx) ?: continue).replace(" ", "")
+            res.add(ContactItem(name, num, AvatarColors[abs(name.hashCode()) % AvatarColors.size]))
         }
     }
-    return list
+    return res.distinctBy { it.name + it.number }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun LineageDialerScreen() {
-    val context = LocalContext.current
-    val haptic = LocalHapticFeedback.current
-    var number by remember { mutableStateOf("") }
-    var dialpadVisible by remember { mutableStateOf(true) }
+fun LineageDialer(ctx: Context) {
+    var num by remember { mutableStateOf("") }
+    var showPad by remember { mutableStateOf(true) }
     var contacts by remember { mutableStateOf<List<ContactItem>>(emptyList()) }
-    var hasContactsPerm by remember {
-        mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED)
+    var permOk by remember {
+        mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED)
     }
 
-    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { perms ->
-        if (perms[Manifest.permission.READ_CONTACTS] == true) { hasContactsPerm = true; contacts = loadContacts(context) }
-        if (perms[Manifest.permission.CALL_PHONE] == true && number.isNotEmpty()) context.startActivity(Intent(Intent.ACTION_CALL, Uri.parse("tel:$number")))
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { p ->
+        if (p[Manifest.permission.READ_CONTACTS] == true) { permOk = true; contacts = getContacts(ctx) }
+        if (p[Manifest.permission.CALL_PHONE] == true && num.isNotEmpty()) ctx.startActivity(Intent(Intent.ACTION_CALL, Uri.parse("tel:$num")))
     }
 
-    LaunchedEffect(hasContactsPerm) {
-        if (hasContactsPerm) contacts = loadContacts(context)
-        else permLauncher.launch(arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE))
+    LaunchedEffect(permOk) {
+        if (permOk) contacts = getContacts(ctx)
+        else launcher.launch(arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE))
     }
 
-    fun makeCall(target: String) {
+    fun call(target: String) {
         if (target.isEmpty()) return
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED) {
-            context.startActivity(Intent(Intent.ACTION_CALL, Uri.parse("tel:$target")))
-        } else { number = target; permLauncher.launch(arrayOf(Manifest.permission.CALL_PHONE)) }
+        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED) {
+            ctx.startActivity(Intent(Intent.ACTION_CALL, Uri.parse("tel:$target")))
+        } else { num = target; launcher.launch(arrayOf(Manifest.permission.CALL_PHONE)) }
     }
 
-    val filtered = remember(number, contacts) {
-        if (number.isEmpty()) contacts else contacts.filter { it.number.contains(number) || it.name.contains(number, ignoreCase = true) }
+    val list = remember(num, contacts) {
+        if (num.isEmpty()) contacts else contacts.filter { it.number.contains(num) || it.name.contains(num, true) }
     }
 
-    val keys = listOf(listOf("1" to "", "2" to "ABC", "3" to "DEF"), listOf("4" to "GHI", "5" to "JKL", "6" to "MNO"), listOf("7" to "PQRS", "8" to "TUV", "9" to "WXYZ"), listOf("*" to "", "0" to "+", "#" to ""))
+    val keys = listOf(
+        listOf("1" to "", "2" to "ABC", "3" to "DEF"),
+        listOf("4" to "GHI", "5" to "JKL", "6" to "MNO"),
+        listOf("7" to "PQRS", "8" to "TUV", "9" to "WXYZ"),
+        listOf("*" to "", "0" to "+", "#" to "")
+    )
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            Surface(color = Color(0xFF1E2025), shape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp), modifier = Modifier.fillMaxWidth()) {
-                Row(modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Aps Phone", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF8AB4F8))
-                    Text("${contacts.size} kontaktów", fontSize = 13.sp, color = Color.Gray)
+    Scaffold(
+        topBar = {
+            Surface(color = Color(0xFF1E2025), shape = RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp)) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Aps Phone", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color(0xFF8AB4F8))
+                    Text("${contacts.size}", color = Color.Gray)
                 }
             }
-            if (!hasContactsPerm) {
-                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Button(onClick = { permLauncher.launch(arrayOf(Manifest.permission.READ_CONTACTS)) }) { Text("Pokaż kontakty") }
+        },
+        floatingActionButton = {
+            if (!showPad) {
+                FloatingActionButton(onClick = { showPad = true }, containerColor = Color(0xFF8AB4F8)) {
+                    Text("⠿", fontSize = 24.sp, color = Color.Black)
                 }
-            } else {
-                LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(top = 8.dp, bottom = if (dialpadVisible) 410.dp else 96.dp)) {
-                    items(filtered) { c ->
-                        Row(modifier = Modifier.fillMaxWidth().clickable { makeCall(c.number) }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(modifier = Modifier.size(46.dp).clip(CircleShape).background(c.color), contentAlignment = Alignment.Center) {
-                                Text(c.name.firstOrNull()?.uppercase() ?: "?", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                            }
-                            Spacer(modifier = Modifier.width(16.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(c.name, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(c.number, fontSize = 13.sp, color = Color(0xFF9AA0A6))
-                            }
-                            Text("📞", fontSize = 18.sp)
+            }
+        },
+        bottomBar = {
+            if (showPad) {
+                Surface(color = Color(0xFF1E2025), shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
+                    Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            TextButton(onClick = { showPad = false }) { Text("▼", color = Color(0xFF8AB4F8)) }
+                            Text(num.ifEmpty { "Wybierz numer" }, fontSize = 28.sp, color = Color.White, maxLines = 1)
+                            TextButton(onClick = { if (num.isNotEmpty()) num = num.dropLast(1) }) { Text("⌫", fontSize = 22.sp, color = Color.Gray) }
                         }
-                    }
-                }
-            }
-        }
-        AnimatedVisibility(visible = dialpadVisible, modifier = Modifier.align(Alignment.BottomCenter)) {
-            Surface(color = Color(0xFF1E2025), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), shadowElevation = 12.dp, modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Row(modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        TextButton(onClick = { dialpadVisible = false }) { Text("▼", color = Color(0xFF8AB4F8), fontSize = 18.sp) }
-                        Text(number.ifEmpty { "Wybierz numer" }, fontSize = if (number.length > 11) 24.sp else 32.sp, color = if (number.isEmpty()) Color.Gray else Color.White, maxLines = 1)
-                        Box(modifier = Modifier.size(48.dp).clip(CircleShape).combinedClickable(
-                            onClick = { if (number.isNotEmpty()) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); number = number.dropLast(1) } },
-                            onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); number = "" }
-                        ), contentAlignment = Alignment.Center) { Text("⌫", fontSize = 22.sp, color = Color(0xFF9AA0A6)) }
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Spacer(Modifier.height(8.dp))
                         keys.forEach { row ->
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                                row.forEach { (digit, letters) ->
-                                    Surface(modifier = Modifier.width(96.dp).height(58.dp).clip(RoundedCornerShape(29.dp)).clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); number += digit
-                                    }, shape = RoundedCornerShape(29.dp), color = Color(0xFF2B2E36)) {
+                            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                row.forEach { (d, l) ->
+                                    Surface(
+                                        modifier = Modifier.width(96.dp).height(54.dp).clip(RoundedCornerShape(27.dp)).clickable { num += d },
+                                        color = Color(0xFF2B2E36)
+                                    ) {
                                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                                            Text(digit, fontSize = 24.sp, fontWeight = FontWeight.Medium, color = Color.White)
-                                            if (letters.isNotEmpty()) Text(letters, fontSize = 10.sp, letterSpacing = 1.5.sp, color = Color(0xFF8AB4F8))
+                                            Text(d, fontSize = 22.sp, color = Color.White)
+                                            if (l.isNotEmpty()) Text(l, fontSize = 10.sp, color = Color(0xFF8AB4F8))
                                         }
                                     }
                                 }
                             }
                         }
-                    }
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Button(onClick = { makeCall(number) }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E8E3E)), shape = RoundedCornerShape(28.dp), modifier = Modifier.width(140.dp).height(56.dp)) {
-                        Text("📞  Zadzwoń", fontSize = 17.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(10.dp))
+                        Button(
+                            onClick = { call(num) },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E8E3E)),
+                            shape = RoundedCornerShape(26.dp),
+                            modifier = Modifier.width(140.dp).height(52.dp)
+                        ) { Text("📞 Zadzwoń", fontSize = 16.sp, color = Color.White) }
                     }
                 }
             }
         }
-        if (!dialpadVisible) {
-            FloatingActionButton(onClick = { dialpadVisible = true }, containerColor = Color(0xFF8AB4F8), contentColor = Color(0xFF121316), shape = RoundedCornerShape(16.dp), modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp)) {
-                Text("⠿", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+    ) { pad ->
+        LazyColumn(Modifier.fillMaxSize().padding(pad)) {
+            items(list) { c ->
+                Row(Modifier.fillMaxWidth().clickable { call(c.number) }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(44.dp).clip(CircleShape).background(c.color), contentAlignment = Alignment.Center) {
+                        Text(c.name.firstOrNull()?.uppercase() ?: "?", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    Column {
+                        Text(c.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                        Text(c.number, color = Color.Gray, fontSize = 13.sp)
+                    }
+                }
             }
         }
     }
