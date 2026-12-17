@@ -74,6 +74,6 @@ Want to inspect the code or compile the APK yourself? You can build the project 
 **Aps Phone respects your privacy completely:**
 - **Internet Access:** None (`INTERNET` permission is not even requested in `AndroidManifest.xml`—the app is physically incapable of sending data over the network).
 - **Required Permissions:** Only `and roid.permission.CALL_PHONE`, strictly needed to initiate outgoing phone calls when you press the dial bu
-## 📄 License Uwaga żaden wydanie nie jest skompilowane trzeba samodzielnie go zainstalować i skompilować !!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+## Uwaga żaden wydanie nie jest skompilowane trzeba samodzielnie go zainstalować i skompilować !!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 
 Created by **MaksMod**. Free to use, test, and modify for personal and educational purposes.
