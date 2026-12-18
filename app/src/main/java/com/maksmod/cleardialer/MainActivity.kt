@@ -45,17 +45,6 @@ val AvatarColors = listOf(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        requestDefaultDialerRole()
-        setContent {
-            MaterialTheme(colorScheme = darkColorScheme(background = Color(0xFF121316), surface = Color(0xFF1E2025))) {
-                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    LineageDialer(this)
-                }
-            }
-        }
-    }
-
-    private fun requestDefaultDialerRole() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val rm = getSystemService(RoleManager::class.java)
             if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_DIALER) && !rm.isRoleHeld(RoleManager.ROLE_DIALER)) {
@@ -64,8 +53,14 @@ class MainActivity : ComponentActivity() {
         } else {
             val tm = getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
             if (tm != null && tm.defaultDialerPackage != packageName) {
-                val intent = Intent(TelecomManager.ACTION_CHANGE_DEFAULT_DIALER).putExtra(TelecomManager.EXTRA_CHANGE_DEFAULT_DIALER_PACKAGE_NAME, packageName)
-                startActivity(intent)
+                startActivity(Intent(TelecomManager.ACTION_CHANGE_DEFAULT_DIALER).putExtra(TelecomManager.EXTRA_CHANGE_DEFAULT_DIALER_PACKAGE_NAME, packageName))
+            }
+        }
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme(background = Color(0xFF121316), surface = Color(0xFF1E2025))) {
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    LineageDialer(this)
+                }
             }
         }
     }
@@ -168,7 +163,6 @@ fun LineageDialer(ctx: Context) {
                             }
                         }
                         Spacer(Modifier.height(10.dp))
-                        // Klasyczny przycisk połączenia z ikoną Google Phone
                         Button(
                             onClick = { call(num) },
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1A73E8)),
@@ -193,11 +187,12 @@ fun LineageDialer(ctx: Context) {
                     Column(Modifier.weight(1f)) {
                         Text(c.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
                         Text(c.number, color = Color.Gray, fontSize = 13.sp)
-
                     }
-                    Icon(Icons.Rounded.Call, contentDescription = null, tint = Color(0xFF8AB4F8), modifier = Modifier.size(22.dp))
-                }
-            }
-        }
-    }
+
+
+Icon(Icons.Rounded.Call, contentDescription = null, tint = Color(0xFF8AB4F8), modifier = Modifier.size(22.dp))
+}
+}
+}
+}
 }
